@@ -77,8 +77,19 @@ if ((OWN_BREW)); then
     echo "  Already matches what's installed."
   else
     echo "  Updated to match what's installed (not committed):"
+    # Removed lines on red, added on blue, like a diff viewer.
+    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+      red=$'\e[48;2;72;47;33m' blue=$'\e[48;2;42;61;90m' off=$'\e[0m'
+    else
+      red='' blue='' off=''
+    fi
     { diff <(cat "$BREWFILE") <(printf '%s\n' "$dump") || true; } |
-      sed -n 's/^< /    - /p; s/^> /    + /p'
+      while IFS= read -r line; do
+        case $line in
+          '< '*) printf '   %s - %s %s\n' "$red" "${line#< }" "$off" ;;
+          '> '*) printf '   %s + %s %s\n' "$blue" "${line#> }" "$off" ;;
+        esac
+      done
     printf '%s\n' "$dump" >"$BREWFILE"
   fi
 fi
