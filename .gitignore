@@ -1,6 +1,10 @@
 # MacOS
 .DS_Store
 
+# Only share the skills link. Keep local settings and worktrees private.
+.claude/*
+!.claude/skills
+
 # Karabiner writes these next to karabiner.json (~/.config/karabiner links here)
 karabiner/assets/
 karabiner/automatic_backups/

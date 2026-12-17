@@ -51,7 +51,8 @@ LINKS=(
   "zed/settings.json       $HOME/.config/zed/settings.json"
   "zed/keymap.json         $HOME/.config/zed/keymap.json"
   "karabiner               $HOME/.config/karabiner"
-  "claude/skills/unslop    $HOME/.claude/skills/unslop"
+  ".agents/skills/unslop   $HOME/.agents/skills/unslop"
+  ".claude/skills/unslop   $HOME/.claude/skills/unslop"
 )
 # zsh settings for this Mac only, if the repo has any (sourced by .zshrc)
 if [[ -f $DOTFILES/zsh/hosts/$HOST_NAME.zsh ]]; then
