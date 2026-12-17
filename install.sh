@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up a Mac from this repo: Homebrew, the Brewfile, and config symlinks.
+# Set up Homebrew, config symlinks and the system keyboard mappings.
 #
 # Safe to re-run. Links that are already right are left alone, and an existing
 # config that differs from the repo is never replaced unless you say how
@@ -9,19 +9,17 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: ./install.sh [--check] [--no-brew] [--adopt | --overwrite] [--karabiner-default]
+Usage: ./install.sh [--check] [--no-brew] [--adopt | --overwrite] [--no-key-remap]
 
   --check      Show what would change; change nothing.
-  --no-brew    Skip Homebrew and the Brewfile; only link configs.
+  --no-brew    Skip Homebrew and the Brewfile.
   --adopt      For existing configs that differ from the repo: keep them,
                copy them into the repo (review with `git diff`), then link.
   --overwrite  For existing configs that differ from the repo: back them up
                to ~/.dotfiles-backup/ and link the repo's version.
-  --karabiner-default
-               For an account someone else uses: Karabiner starts on
-               "Default profile" (no remaps), with a menu bar icon to switch
-               to "Vlad". The config is copied instead of linked, so switching
-               profiles there never changes the repo.
+  --no-key-remap
+               Leave the system keyboard mappings alone. By default an admin
+               installs them once for all accounts and the macOS login window.
 
 Without --adopt/--overwrite, differing configs are left alone and listed.
 
@@ -39,8 +37,7 @@ HOST_NAME=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
 BREWFILE="$DOTFILES/Brewfile.$HOST_NAME"
 [[ -f $BREWFILE ]] || BREWFILE="$DOTFILES/Brewfile"
 
-# Repo path -> where it gets linked. Karabiner is linked as a whole directory:
-# when it saves, it replaces a symlinked karabiner.json with a plain file.
+# Repo path -> where it gets linked.
 LINKS=(
   "zsh/.zshenv             $HOME/.zshenv"
   "zsh/.zshrc              $HOME/.config/zsh/.zshrc"
@@ -50,7 +47,6 @@ LINKS=(
   "ghostty/config          $HOME/.config/ghostty/config"
   "zed/settings.json       $HOME/.config/zed/settings.json"
   "zed/keymap.json         $HOME/.config/zed/keymap.json"
-  "karabiner               $HOME/.config/karabiner"
   ".agents/skills/unslop   $HOME/.agents/skills/unslop"
   ".claude/skills/unslop   $HOME/.claude/skills/unslop"
 )
@@ -62,14 +58,14 @@ fi
 CHECK=0
 BREW=1
 ON_DIFF=skip
-KARABINER_DEFAULT=0
+KEY_REMAP=1
 for arg in "$@"; do
   case $arg in
     --check) CHECK=1 ;;
     --no-brew) BREW=0 ;;
     --adopt) ON_DIFF=adopt ;;
     --overwrite) ON_DIFF=overwrite ;;
-    --karabiner-default) KARABINER_DEFAULT=1 ;;
+    --no-key-remap) KEY_REMAP=0 ;;
     -h | --help) usage; exit 0 ;;
     *) printf 'Unknown option: %s\n\n' "$arg" >&2; usage >&2; exit 2 ;;
   esac
@@ -238,72 +234,29 @@ if ((BREW)); then
   fi
 fi
 
-# Karabiner config for an account someone else uses: the repo's profiles, with
-# "Default profile" selected and the menu bar icon on, copied into place.
-karabiner_default() {
-  local dst=$HOME/.config/karabiner shown tmp i name found=0
-  shown=$(pretty "$dst/karabiner.json")
-  tmp=$(mktemp)
-  cp "$DOTFILES/karabiner/karabiner.json" "$tmp"
-  for ((i = 0; ; i++)); do
-    name=$(plutil -extract "profiles.$i.name" raw -o - "$tmp" 2>/dev/null) || break
-    if [[ $name == "Default profile" ]]; then
-      plutil -replace "profiles.$i.selected" -bool true "$tmp"
-      found=1
-    else
-      plutil -replace "profiles.$i.selected" -bool false "$tmp"
-    fi
-  done
-  plutil -replace global.show_in_menu_bar -bool true "$tmp"
-  if ((!found)); then
-    problem "karabiner/karabiner.json has no \"Default profile\"; $shown not set up"
-    rm -f "$tmp"
-    return
-  fi
-
-  local replace=0
-  if [[ -L $dst ]]; then
-    act "replace the link $(pretty "$dst") with a folder holding a copy of the config"
-    replace=1
-  elif [[ -f $dst/karabiner.json ]]; then
-    if diff -q <(plutil -convert xml1 -o - "$dst/karabiner.json") \
-      <(plutil -convert xml1 -o - "$tmp") >/dev/null 2>&1; then
-      ok "$shown (repo profiles, \"Default profile\" selected)"
-      rm -f "$tmp"
-      return
-    fi
-    # Profiles switched from the menu bar land here too, so only replace when asked
-    if [[ $ON_DIFF != overwrite ]]; then
-      problem "$shown differs from the repo's profiles; left alone (re-run with --overwrite to reset it)"
-      rm -f "$tmp"
-      return
-    fi
-    act "back up $shown and copy in the repo's profiles"
-    replace=1
-  else
-    act "copy the repo's profiles to $shown (\"Default profile\" selected)"
-  fi
-
-  if ((!CHECK)); then
-    if ((replace)); then
-      if [[ -L $dst ]]; then backup "$dst"; else backup "$dst/karabiner.json"; fi
-    fi
-    mkdir -p "$dst"
-    cp "$tmp" "$dst/karabiner.json"
-  fi
-  rm -f "$tmp"
-}
-
 section "Config links"
 for entry in "${LINKS[@]}"; do
   # shellcheck disable=SC2086  # intentional word splitting: "repo-path target"
   set -- $entry
-  if ((KARABINER_DEFAULT)) && [[ $1 == karabiner ]]; then
-    karabiner_default
-  else
-    link_one "$@"
-  fi
+  link_one "$@"
 done
+
+if ((KEY_REMAP)); then
+  section "Keyboard (all accounts)"
+  remap="$DOTFILES/scripts/right-keys.sh"
+  if "$remap" current; then
+    ok "system key remaps are installed"
+  elif [[ " $(id -Gn) " != *" admin "* ]]; then
+    echo "  Skipped. An admin can run ~/dotfiles/scripts/right-keys.sh install once for this Mac."
+  elif [[ ! -x /usr/bin/jq ]]; then
+    problem "system key remaps require macOS with /usr/bin/jq"
+  else
+    act "install or update Right Command → Return and Right Option → Delete (requires sudo)"
+    if ((!CHECK)) && ! "$remap" install; then
+      problem "could not install system key remaps"
+    fi
+  fi
+fi
 
 section "Other"
 # With ZDOTDIR set in ~/.zshenv, zsh no longer reads these. Installers (mise,

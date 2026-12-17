@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.hidutil.right-keys</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/zsh</string>
+        <string>-f</string>
+        <string>/Library/PrivilegedHelperTools/local.hidutil.right-keys</string>
+        <string>apply</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <!-- Recheck after hot-plug, user switches and other apps changing the map. -->
+    <key>StartInterval</key>
+    <integer>60</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
