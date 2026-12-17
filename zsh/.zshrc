@@ -181,11 +181,22 @@ if command -v mise &> /dev/null; then
 fi
 
 # Start this account's ssh-agent if it isn't running (see .zshenv)
-if [[ -d $HOME/.ssh && ( -z $SSH_AUTH_SOCK || $SSH_AUTH_SOCK == $HOME/.ssh/agent.sock ) ]]; then
+if [[ -d $HOME/.ssh && ( -z ${SSH_AUTH_SOCK-} || $SSH_AUTH_SOCK == "$HOME/.ssh/agent.sock" ) ]]; then
+  export SSH_AUTH_SOCK=$HOME/.ssh/agent.sock
   ssh-add -l &>/dev/null
-  if (( $? == 2 )); then  # 2: no agent behind the socket
-    rm -f $HOME/.ssh/agent.sock
-    eval "$(ssh-agent -a $HOME/.ssh/agent.sock)" >/dev/null
+  if (( $? == 2 )); then
+    eval "$(
+      zmodload zsh/system || exit 1
+      : >> "$SSH_AUTH_SOCK.lock" || exit 1
+      zsystem flock -t 3 -i 0.05 "$SSH_AUTH_SOCK.lock" || exit 1
+      ssh-add -l &>/dev/null
+      if (( $? == 2 )); then
+        if [[ -S $SSH_AUTH_SOCK && -O $SSH_AUTH_SOCK && ! -L $SSH_AUTH_SOCK ]]; then
+          rm -- "$SSH_AUTH_SOCK" || exit 1
+        fi
+        ssh-agent -s -a "$SSH_AUTH_SOCK"
+      fi
+    )" >/dev/null
   fi
 fi
 
