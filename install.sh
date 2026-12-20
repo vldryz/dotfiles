@@ -47,8 +47,6 @@ LINKS=(
   "ghostty/config          $HOME/.config/ghostty/config"
   "zed/settings.json       $HOME/.config/zed/settings.json"
   "zed/keymap.json         $HOME/.config/zed/keymap.json"
-  ".agents/skills/unslop   $HOME/.agents/skills/unslop"
-  ".claude/skills/unslop   $HOME/.claude/skills/unslop"
 )
 # zsh settings for this Mac only, if the repo has any (sourced by .zshrc)
 if [[ -f $DOTFILES/zsh/hosts/$HOST_NAME.zsh ]]; then
@@ -239,6 +237,15 @@ for entry in "${LINKS[@]}"; do
   # shellcheck disable=SC2086  # intentional word splitting: "repo-path target"
   set -- $entry
   link_one "$@"
+done
+
+for manifest in "$DOTFILES"/.agents/skills/*/SKILL.md; do
+  [[ -f $manifest ]] || continue
+  skill=${manifest%/SKILL.md}
+  skill=${skill##*/}
+  for root in .agents .claude; do
+    link_one "$root/skills/$skill" "$HOME/$root/skills/$skill"
+  done
 done
 
 if ((KEY_REMAP)); then
